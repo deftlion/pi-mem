@@ -32,6 +32,7 @@
     "@sinclair/typebox": "*"
   },
   "dependencies": {
+    "apache-arrow": "18.1.0",
     "@lancedb/lancedb": "^0.26.2"
   }
 }
