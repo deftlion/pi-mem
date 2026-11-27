@@ -48,6 +48,7 @@ export default function piMem(pi: ExtensionAPI) {
 	let projectSlug: string;
 	let store: ObservationStore | null = null;
 	let sessionId: string;
+	let sessionGeneration: symbol | undefined;
 	let ignorePatterns: string[] = [];
 	let enabled = false;
 	let observationCount = 0;
@@ -61,6 +62,7 @@ export default function piMem(pi: ExtensionAPI) {
 
 	// ─── Session Start ────────────────────────────────────────────
 	pi.on("session_start", async (_event, ctx) => {
+		sessionGeneration = Symbol();
 		config = loadConfig();
 
 		if (!config.enabled || pi.getFlag("--no-mem")) {
@@ -183,77 +185,88 @@ export default function piMem(pi: ExtensionAPI) {
 
 	// ─── Agent End: Summarize ─────────────────────────────────────
 	pi.on("agent_end", async (_event, ctx) => {
-		if (!enabled || !store) return;
+		const generation = sessionGeneration;
+		if (!enabled || !store || !generation) return;
 
-		const theme = ctx.ui.theme;
-
-		// Fire-and-forget: don't block the extension dispatch pipeline.
-		// The sequential handler loop in extensionRunner.emit() awaits each
-		// handler — blocking here delays ALL extensions loaded after pi-mem.
-		(async () => {
+		// The job may outlive this runner or a change to the extension's session state.
+		const checkpoint = {
+			store,
+			sessionId,
+			projectSlug,
+			config,
+			model: ctx.model,
+			thinkingLevel: pi.getThinkingLevel(),
+		};
+		function updateSummaryStatus(color: "warning" | "dim" | "error", label: string) {
+			if (sessionGeneration !== generation) return;
 			try {
-				// Query observations for this session from LanceDB
-				const observations = await getSessionObservations(store, sessionId);
-
-				if (observations.length < 3) {
-					await compactAndReindex(store).catch(() => {});
-					return;
-				}
-
-				ctx.ui.setStatus("pi-mem", theme.fg("warning", "⌬ Summarizing..."));
-
-				// Collect files from structured observation data
-				const { filesRead, filesModified } = collectFilesFromObservations(observations);
-
-				// Build observation data for summarizer using structured fields
-				const obsForSummary = observations.map((o) => ({
-					timestamp: o.timestamp,
-					toolName: o.tool_name,
-					input: { summary: o.title } as Record<string, unknown>,
-					output: o.narrative,
-					cwd: "",
-				}));
-
-				const summary = await summarize(obsForSummary, config, {
-					model: ctx.model,
-					thinkingLevel: pi.getThinkingLevel(),
-					filesRead,
-					filesModified,
-				});
-
-				const summaryText = formatSessionSummary(summary, projectSlug, sessionId);
-
-				const newId = await addSummary(store!, {
-					session_id: sessionId,
-					project: projectSlug,
-					timestamp: new Date().toISOString(),
-					title: extractSummaryTitle(summaryText),
-					narrative: summaryText,
-					concepts: summary.concepts,
-					files_read: filesRead,
-					files_modified: filesModified,
-				});
-
-				if (newId) {
-					await deleteSessionSummaries(store!, sessionId, newId);
-				}
-
-				await compactAndReindex(store!);
-
-				ctx.ui.setStatus("pi-mem", theme.fg("dim", `⌬ ${projectSlug} ✓`));
-			} catch (e: any) {
-				const errMsg = e?.message || String(e);
-				try {
-					const fs = await import("node:fs");
-					fs.appendFileSync(
-						join(homedir(), ".pi-mem", "debug-summarize.log"),
-						`[${new Date().toISOString()}] agent_end error: ${errMsg}\n${e?.stack || ""}\n`,
-					);
-				} catch {}
-				await compactAndReindex(store!).catch(() => {});
-				ctx.ui.setStatus("pi-mem", theme.fg("error", "⌬ Summary failed"));
+				const ui = ctx.ui;
+				ui.setStatus("pi-mem", ui.theme.fg(color, label));
+			} catch {
+				// Pi can also invalidate the runner without a shutdown event.
 			}
-		})();
+		}
+
+		// Fire-and-forget: the extension dispatch pipeline awaits each handler.
+		void (async () => {
+			const observations = await getSessionObservations(checkpoint.store, checkpoint.sessionId);
+
+			if (observations.length < 3) {
+				await compactAndReindex(checkpoint.store).catch(() => {});
+				return;
+			}
+
+			updateSummaryStatus("warning", "⌬ Summarizing...");
+
+			const { filesRead, filesModified } = collectFilesFromObservations(observations);
+			const obsForSummary = observations.map((o) => ({
+				timestamp: o.timestamp,
+				toolName: o.tool_name,
+				input: { summary: o.title } as Record<string, unknown>,
+				output: o.narrative,
+				cwd: "",
+			}));
+
+			const summary = await summarize(obsForSummary, checkpoint.config, {
+				model: checkpoint.model,
+				thinkingLevel: checkpoint.thinkingLevel,
+				filesRead,
+				filesModified,
+			});
+			const summaryText = formatSessionSummary(summary, checkpoint.projectSlug, checkpoint.sessionId);
+
+			const newId = await addSummary(checkpoint.store, {
+				session_id: checkpoint.sessionId,
+				project: checkpoint.projectSlug,
+				timestamp: new Date().toISOString(),
+				title: extractSummaryTitle(summaryText),
+				narrative: summaryText,
+				concepts: summary.concepts,
+				files_read: filesRead,
+				files_modified: filesModified,
+			});
+
+			if (newId) {
+				await deleteSessionSummaries(checkpoint.store, checkpoint.sessionId, newId);
+			}
+
+			await compactAndReindex(checkpoint.store);
+			updateSummaryStatus("dim", `⌬ ${checkpoint.projectSlug} ✓`);
+		})().catch(async (error: unknown) => {
+			try {
+				const fs = await import("node:fs");
+				const message = error instanceof Error ? error.message || String(error) : String(error);
+				const stack = error instanceof Error ? error.stack || "" : "";
+				fs.appendFileSync(
+					join(homedir(), ".pi-mem", "debug-summarize.log"),
+					`[${new Date().toISOString()}] agent_end error: ${message}\n${stack}\n`,
+				);
+			} catch {}
+			try {
+				await compactAndReindex(checkpoint.store);
+			} catch {}
+			updateSummaryStatus("error", "⌬ Summary failed");
+		});
 	});
 
 	// ─── Before Agent Start: Capture Prompt + Inject Context ──────
@@ -301,8 +314,8 @@ export default function piMem(pi: ExtensionAPI) {
 	});
 
 	// ─── Session Shutdown ─────────────────────────────────────────
-	pi.on("session_shutdown", async (_event, _ctx) => {
-		// Nothing special needed
+	pi.on("session_shutdown", () => {
+		sessionGeneration = undefined;
 	});
 
 	// ─── /mem Command ─────────────────────────────────────────────
