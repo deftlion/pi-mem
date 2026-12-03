@@ -2,10 +2,10 @@ import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import { basename, join } from "node:path";
-import type { SessionSummary } from "./compression-agent.js";
-import type { PiMemConfig } from "./config.js";
-import type { FullResult, ObservationStore } from "./observation-store.js";
-import { normalizeRemoteUrl } from "./project.js";
+import type { SessionSummary } from "../src/compression-agent.js";
+import type { PiMemConfig } from "../src/config.js";
+import type { FullResult, ObservationStore } from "../src/observation-store.js";
+import { normalizeRemoteUrl } from "../src/project.js";
 
 const summary: SessionSummary = {
 	request: "Synthetic checkpoint",
@@ -35,26 +35,26 @@ const observations: FullResult[] = Array.from({ length: 3 }, (_, i) => ({
 }));
 
 const loadConfig = mock<() => PiMemConfig>();
-const initStore = mock<typeof import("./observation-store.js").initStore>();
-const getSessionObservations = mock<typeof import("./observation-store.js").getSessionObservations>();
-const summarize = mock<typeof import("./compression-agent.js").summarize>();
-const addSummary = mock<typeof import("./observation-store.js").addSummary>();
-const deleteSessionSummaries = mock<typeof import("./observation-store.js").deleteSessionSummaries>();
-const compactAndReindex = mock<typeof import("./observation-store.js").compactAndReindex>();
+const initStore = mock<typeof import("../src/observation-store.js").initStore>();
+const getSessionObservations = mock<typeof import("../src/observation-store.js").getSessionObservations>();
+const summarize = mock<typeof import("../src/compression-agent.js").summarize>();
+const addSummary = mock<typeof import("../src/observation-store.js").addSummary>();
+const deleteSessionSummaries = mock<typeof import("../src/observation-store.js").deleteSessionSummaries>();
+const compactAndReindex = mock<typeof import("../src/observation-store.js").compactAndReindex>();
 
 function unexpectedCall(): never {
 	throw new Error("Unexpected fixture call");
 }
 
-mock.module("./config.js", () => ({ loadConfig }));
-mock.module("./project.js", () => ({ normalizeRemoteUrl, getProjectSlug: async (cwd: string) => basename(cwd) }));
-mock.module("./privacy.js", () => ({ loadIgnorePatterns: () => [], shouldIgnorePath: unexpectedCall }));
-mock.module("./observer-agent.js", () => ({ extractObservation: unexpectedCall, shouldSkipObservation: unexpectedCall }));
-mock.module("./compression-agent.js", () => ({ summarize }));
-mock.module("./context-injection.js", () => ({ buildInjectedContext: unexpectedCall }));
-mock.module("./tools.js", () => ({ registerTools: () => {} }));
-mock.module("./memory-browser.js", () => ({ MemoryBrowser: unexpectedCall }));
-mock.module("./observation-store.js", () => ({
+mock.module("../src/config.js", () => ({ loadConfig }));
+mock.module("../src/project.js", () => ({ normalizeRemoteUrl, getProjectSlug: async (cwd: string) => basename(cwd) }));
+mock.module("../src/privacy.js", () => ({ loadIgnorePatterns: () => [], shouldIgnorePath: unexpectedCall }));
+mock.module("../src/observer-agent.js", () => ({ extractObservation: unexpectedCall, shouldSkipObservation: unexpectedCall }));
+mock.module("../src/compression-agent.js", () => ({ summarize }));
+mock.module("../src/context-injection.js", () => ({ buildInjectedContext: unexpectedCall }));
+mock.module("../src/tools.js", () => ({ registerTools: () => {} }));
+mock.module("../src/memory-browser.js", () => ({ MemoryBrowser: unexpectedCall }));
+mock.module("../src/observation-store.js", () => ({
 	initStore, getSessionObservations, addSummary, deleteSessionSummaries, compactAndReindex,
 	addObservation: unexpectedCall,
 	addPrompt: unexpectedCall,
@@ -64,7 +64,7 @@ mock.module("./observation-store.js", () => ({
 	getObservationsByIds: unexpectedCall,
 }));
 
-let register: typeof import("./index.js").default;
+let register: typeof import("../src/index.js").default;
 let home: string;
 let debugLog: string;
 let restoreHome: (() => void) | undefined;
@@ -79,7 +79,7 @@ beforeAll(async () => {
 	const homeSpy = spyOn(os, "homedir").mockReturnValue(home);
 	restoreHome = () => homeSpy.mockRestore();
 	process.env.LANCE_LOG_FILE = join(memDir, "lance.log");
-	register = (await import("./index.js")).default;
+	register = (await import("../src/index.js")).default;
 });
 
 afterAll(() => {

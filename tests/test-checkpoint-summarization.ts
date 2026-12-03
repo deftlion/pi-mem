@@ -1,6 +1,6 @@
 /**
  * Test checkpoint summarization logic.
- * Run with: bun test-checkpoint-summarization.ts
+ * Run with: bun tests/test-checkpoint-summarization.ts
  *
  * Tests:
  * 1. addSummary returns the row ID
@@ -26,7 +26,7 @@ import {
 	addSummary,
 	deleteSessionSummaries,
 	type ObservationStore,
-} from "./observation-store.ts";
+} from "../src/observation-store.ts";
 
 async function createTestStore(): Promise<ObservationStore> {
 	const table = await db.createTable("test_" + Date.now(), [

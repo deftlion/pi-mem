@@ -16,16 +16,13 @@
   },
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./src/index.ts"
     ]
   },
   "files": [
-    "*.ts",
+    "src/**/*.ts",
     "README.md",
-    "LICENSE",
-    "!test-*.ts",
-    "!project.test.ts",
-    "!*.mjs"
+    "LICENSE"
   ],
   "peerDependencies": {
     "@mariozechner/pi-coding-agent": "*",

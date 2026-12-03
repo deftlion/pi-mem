@@ -1,9 +1,9 @@
 /**
  * Tests for project slug normalization.
- * Run with: node --experimental-strip-types project.test.ts
+ * Run with: node --experimental-strip-types tests/project.test.ts
  */
 
-import { normalizeRemoteUrl } from "./project.ts";
+import { normalizeRemoteUrl } from "../src/project.ts";
 
 const tests: Array<{ input: string; expected: string; label: string }> = [
 	// SSH remotes

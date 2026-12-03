@@ -103,7 +103,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const checkout = pathToFileURL(process.argv[2] + '/');
-const storeUrl = new URL('observation-store.ts', checkout).href;
+const storeUrl = new URL('src/observation-store.ts', checkout).href;
 // pi-mem uses .js specifiers in TS source; Node loads the source files directly here.
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -113,8 +113,8 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { PI_MEM_DIR, loadConfig } = await import(new URL('config.ts', checkout));
-const { getProjectSlug } = await import(new URL('project.ts', checkout));
+const { PI_MEM_DIR, loadConfig } = await import(new URL('src/config.ts', checkout));
+const { getProjectSlug } = await import(new URL('src/project.ts', checkout));
 const { initStore, addManualMemory } = await import(storeUrl);
 assert.equal(PI_MEM_DIR, join(homedir(), '.pi-mem'));
 mkdirSync(PI_MEM_DIR, { mode: 0o700 }); // Refuse any existing store before initStore can drop a legacy table.
