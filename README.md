@@ -124,6 +124,17 @@ Wrap sensitive text in tool output with `<private>` tags. Pi-mem redacts the tex
 API key: <private>example-key</private>
 ```
 
+## Development scripts
+
+These scripts are available in the source checkout, not the npm package.
+
+| Script | Purpose |
+|---------|---------|
+| [`scripts/pi-mem-scratch.sh`](scripts/pi-mem-scratch.sh) | Prepare and test a scratch Pi profile. |
+| [`scripts/pi-mem-rollout.mjs`](scripts/pi-mem-rollout.mjs) | Guard, switch, or restore a Pi package registration. |
+| [`scripts/lancedb-fts-where-bug.mjs`](scripts/lancedb-fts-where-bug.mjs) | Check how LanceDB handles full-text search with a filter after rows are added. |
+| [`scripts/migrate-to-observations.mjs`](scripts/migrate-to-observations.mjs) | Historical migration from Markdown memories to the legacy `observations` table. It writes to `~/.pi-mem/lancedb/` and does not migrate to `observations_v2`. |
+
 ## License
 
 MIT

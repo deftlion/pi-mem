@@ -7,7 +7,7 @@
  * and inserts as type="summary" rows. Copies embedding vectors from
  * the old `memories` LanceDB table where available.
  *
- * Usage: node migrate-to-observations.mjs
+ * From the repository root: node scripts/migrate-to-observations.mjs
  */
 
 import * as fs from "node:fs";
