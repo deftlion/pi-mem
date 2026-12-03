@@ -414,12 +414,13 @@ export default function piMem(pi: ExtensionAPI) {
 			await ctx.waitForIdle();
 
 			// Track pending actions that require leaving custom UI
-			let pendingAction: {
+			type PendingAction = {
 				type: "edit" | "delete";
 				itemId: string;
 				itemTitle: string;
 				itemNarrative?: string;
-			} | null = null;
+			};
+			let pendingAction: PendingAction | null = null;
 			let browserInstance: MemoryBrowser | null = null;
 
 			// Loop: show browser, handle actions that need native UI, re-show
@@ -461,40 +462,42 @@ export default function piMem(pi: ExtensionAPI) {
 				});
 
 				// Handle pending action outside of custom UI
-				if (!pendingAction) break; // User quit
+				const action = pendingAction as PendingAction | null;
+				const activeBrowser = browserInstance as MemoryBrowser | null;
+				if (!action) break; // User quit
 
-				if (pendingAction.type === "delete") {
+				if (action.type === "delete") {
 					const confirmed = await ctx.ui.confirm(
 						"Delete Memory",
-						`Delete "${pendingAction.itemTitle.slice(0, 60)}"?`,
+						`Delete "${action.itemTitle.slice(0, 60)}"?`,
 					);
 					if (confirmed) {
 						const { deleteObservation: delObs, compactAndReindex: compact } = await import("./observation-store.js");
-						await delObs(store!, pendingAction.itemId);
+						await delObs(store!, action.itemId);
 						await compact(store!);
-						if (browserInstance) {
-							browserInstance.removeItem(pendingAction.itemId);
+						if (activeBrowser) {
+							activeBrowser.removeItem(action.itemId);
 						}
 					}
-				} else if (pendingAction.type === "edit") {
-					const editText = `# Title\n${pendingAction.itemTitle}\n\n# Narrative\n${pendingAction.itemNarrative ?? ""}`;
+				} else if (action.type === "edit") {
+					const editText = `# Title\n${action.itemTitle}\n\n# Narrative\n${action.itemNarrative ?? ""}`;
 					const result = await ctx.ui.editor("Edit Memory", editText);
 					if (result !== undefined) {
 						const titleMatch = result.match(/^# Title\n(.*?)(?:\n\n# Narrative|\n# Narrative)/s);
 						const narrativeMatch = result.match(/# Narrative\n([\s\S]*?)$/);
-						const newTitle = titleMatch?.[1]?.trim() ?? pendingAction.itemTitle;
-						const newNarrative = narrativeMatch?.[1]?.trim() ?? pendingAction.itemNarrative ?? "";
+						const newTitle = titleMatch?.[1]?.trim() ?? action.itemTitle;
+						const newNarrative = narrativeMatch?.[1]?.trim() ?? action.itemNarrative ?? "";
 
 						const fields: { title?: string; narrative?: string } = {};
-						if (newTitle !== pendingAction.itemTitle) fields.title = newTitle;
-						if (newNarrative !== (pendingAction.itemNarrative ?? "")) fields.narrative = newNarrative;
+						if (newTitle !== action.itemTitle) fields.title = newTitle;
+						if (newNarrative !== (action.itemNarrative ?? "")) fields.narrative = newNarrative;
 
 						if (Object.keys(fields).length > 0) {
 							const { updateObservation: updObs, compactAndReindex: compact } = await import("./observation-store.js");
-							await updObs(store!, pendingAction.itemId, fields);
+							await updObs(store!, action.itemId, fields);
 							await compact(store!);
-							if (browserInstance) {
-								browserInstance.updateItem(pendingAction.itemId, fields);
+							if (activeBrowser) {
+								activeBrowser.updateItem(action.itemId, fields);
 							}
 						}
 					}
