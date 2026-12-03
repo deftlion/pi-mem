@@ -1,17 +1,8 @@
 # pi-mem
 
-Persistent memory extension for [pi](https://github.com/badlogic/pi-mono). Automatically captures what pi does during sessions, compresses observations into searchable memories, and injects relevant context into future sessions.
+`pi-mem` helps [pi](https://github.com/badlogic/pi-mono) remember past work. It uses a model to pull facts, a brief account of what happened, concept tags, and file references from tool results. It periodically turns these observations into session summaries and can load relevant memories when a new session starts.
 
-## Features
-
-- **Automatic observation capture** — hooks into `tool_result` events to record tool executions
-- **LLM-powered observation extraction** — extracts structured facts, narrative, concepts, and file references from tool output
-- **Session summaries** — compresses observations into searchable memories using checkpoint summarization
-- **Vector + full-text search** — LanceDB-backed semantic and keyword search across all memories
-- **Context injection** — automatically loads relevant past memories at session start
-- **Memory tools** — `search`, `timeline`, `get_observations`, and `save_memory` tools for the LLM
-- **Privacy controls** — `<private>` tags to exclude sensitive content
-- **Project awareness** — scopes memories per project (from git remote), supports cross-project search
+Pi-mem stores observations and summaries in LanceDB and uses the Git remote to identify each project. You can search across projects by keyword or, if you configure embeddings, by meaning.
 
 ## Installation
 
@@ -19,7 +10,7 @@ Persistent memory extension for [pi](https://github.com/badlogic/pi-mono). Autom
 pi install npm:pi-mem
 ```
 
-Or to try without installing:
+To try pi-mem without installing it:
 
 ```bash
 pi -e npm:pi-mem
@@ -27,7 +18,7 @@ pi -e npm:pi-mem
 
 ## Configuration
 
-Create `~/.pi/agent/pi-mem.json` or `~/.pi-mem/config.json` (optional — all settings have sensible defaults):
+Pi-mem works without a config file. To change the defaults, create `~/.pi/agent/pi-mem.json` or `~/.pi-mem/config.json`:
 
 ```json
 {
@@ -45,21 +36,21 @@ Create `~/.pi/agent/pi-mem.json` or `~/.pi-mem/config.json` (optional — all se
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `enabled` | `true` | Enable/disable the extension |
-| `autoInject` | `true` | Automatically inject past memories at session start |
-| `maxObservationLength` | `4000` | Max characters per tool output observation |
-| `summaryModel` | (current model) | Model to use for session summarization |
-| `observerModel` | (falls back to summaryModel) | Model for per-tool observation extraction |
-| `thinkingLevel` | (current level) | Thinking level for LLM calls |
-| `indexSize` | `10` | Max entries in the project memory index |
-| `tokenBudget` | `2000` | Max tokens for injected context |
-| `embeddingProvider` | (none) | Pi provider name for embeddings. Must support OpenAI-compatible `/v1/embeddings` |
-| `embeddingModel` | `text-embedding-3-small` | Embedding model name |
-| `embeddingDims` | `1536` | Embedding vector dimensions (must match the model) |
+| `enabled` | `true` | Set to `false` to turn off pi-mem. |
+| `autoInject` | `true` | Load past memories at the start of a session. |
+| `maxObservationLength` | `4000` | Character limit for each tool output observation. |
+| `summaryModel` | Current session model | Model that writes session summaries. |
+| `observerModel` | `summaryModel`, then the session model | Model that extracts observations from tool output. |
+| `thinkingLevel` | Current session level | Thinking level for model calls. |
+| `indexSize` | `10` | Maximum entries in the project memory index. |
+| `tokenBudget` | `2000` | Token limit for memories loaded into a session. |
+| `embeddingProvider` | None | Pi provider for semantic search. |
+| `embeddingModel` | `text-embedding-3-small` | Model that generates embeddings. |
+| `embeddingDims` | `1536` | Number of dimensions in each embedding. |
 
-### Embedding Setup
+### Embeddings
 
-For vector/semantic search, configure an embedding provider. The provider must support the OpenAI-compatible `/v1/embeddings` endpoint. Add the provider name from your `~/.pi/agent/models.json`:
+Keyword search works without embeddings. To search by meaning, choose a provider from `~/.pi/agent/models.json` that supports the OpenAI-compatible `/v1/embeddings` endpoint. Set `embeddingDims` to match the model:
 
 ```json
 {
@@ -69,11 +60,9 @@ For vector/semantic search, configure an embedding provider. The provider must s
 }
 ```
 
-Without an embedding provider, full-text search still works.
+## Storage
 
-## Data Storage
-
-All data is stored in `~/.pi-mem/`:
+The database lives in `~/.pi-mem/lancedb/`. You can keep your config file alongside it:
 
 ```
 ~/.pi-mem/
@@ -83,39 +72,41 @@ All data is stored in `~/.pi-mem/`:
 
 ## Commands
 
-- `/mem` — Show current memory status (project, observation count, vector DB status)
+Run `/mem` to see the project, observation count, and vector database status.
 
-## Tools (available to the LLM)
+## Memory tools
 
-### search
+Use `search` to find candidate IDs and `timeline` to see them in context. Then call `get_observations` only for the IDs you want to read in full.
 
-Search past observations and summaries with full-text search:
+### `search`
+
+Find past observations and summaries by keyword:
 
 ```
 search({ query: "authentication flow" })
 search({ query: "authentication", project: "my-app", limit: 5 })
 ```
 
-### timeline
+### `timeline`
 
-Get chronological context around a specific observation:
+See what happened before and after an observation:
 
 ```
 timeline({ anchor: "abc12345" })
 timeline({ query: "auth bug", depth_before: 5, depth_after: 5 })
 ```
 
-### get_observations
+### `get_observations`
 
-Fetch full details for specific observation IDs:
+Read the full entries for the IDs you selected:
 
 ```
 get_observations({ ids: ["abc12345", "def67890"] })
 ```
 
-### save_memory
+### `save_memory`
 
-Explicitly save important information:
+Save a note for a future session:
 
 ```
 save_memory({
@@ -127,10 +118,10 @@ save_memory({
 
 ## Privacy
 
-Wrap sensitive content in `<private>` tags in tool output — it will be stripped before observation:
+Wrap sensitive text in tool output with `<private>` tags. Pi-mem redacts the text before recording an observation:
 
 ```
-API key is <private>sk-abc123</private>
+API key: <private>example-key</private>
 ```
 
 ## License

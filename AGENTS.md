@@ -1,34 +1,47 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
-`pi-mem` is an ESM TypeScript package (`"type": "module"`) for the `pi` coding agent, with `./src/index.ts` as its entry point (`package.json` `pi.extensions`). Core modules live in `src/`:
-- `src/observation-store.ts` — LanceDB vector and full-text storage
-- `src/observer.ts`, `src/observer-agent.ts` — tool observation capture and LLM extraction
-- `src/compression-agent.ts` — checkpoint session summarization
-- `src/context-injection.ts`, `src/tools.ts`, `src/memory-browser.ts` — recall, LLM tools, and TUI browser
-- `src/config.ts`, `src/mode-config.ts`, `src/privacy.ts`, `src/project.ts`, `src/xml-parser.ts` — configuration, `<private>` filtering, project slugs, and XML parsing
+## Where things live
 
-Specs and change proposals live in `openspec/`. Rollout and migration helpers live in `scripts/` (`pi-mem-rollout.mjs`, `pi-mem-scratch.sh`) and root `*.mjs` files. Tests live in `tests/` (`tests/project.test.ts`, `tests/test-agent-end-lifecycle.test.ts`, `tests/test-checkpoint-summarization.ts`).
+`pi-mem` is an ESM TypeScript extension for the `pi` coding agent. In `package.json`, `pi.extensions` points to the entry point, `./src/index.ts`.
 
-## Build, Test, and Development Commands
-`package.json` defines no npm scripts; `pi` loads `./src/index.ts` directly.
-- `pi -e ./src/index.ts` — try the local extension in `pi` (published package: `pi -e npm:pi-mem`).
-- `node --experimental-strip-types tests/project.test.ts` — run project slug normalization tests.
-- `bun test tests/test-agent-end-lifecycle.test.ts` — run the `bun:test` lifecycle and checkpoint suite.
-- `bun tests/test-checkpoint-summarization.ts` — run the LanceDB checkpoint summarization script.
+- `src/observation-store.ts` stores observations in LanceDB for vector and full-text search.
+- `src/observer.ts` captures tool results. `src/observer-agent.ts` extracts observations with a model.
+- `src/compression-agent.ts` writes session summaries at checkpoints.
+- `src/context-injection.ts` loads past memories, `src/tools.ts` exposes memory tools to the model, and `src/memory-browser.ts` displays memories in the terminal.
+- `src/config.ts` and `src/mode-config.ts` handle settings.
+- `src/privacy.ts` filters private content, `src/project.ts` identifies projects, and `src/xml-parser.ts` parses XML.
 
-`tsconfig.json` defines strict compiler settings (`strict: true`, `rootDir: "src"`, `outDir: "dist"`), with no build or test CI workflow; `.github/workflows/release.yml` publishes to npm on `main` pushes when `package.json` `version` changes (Node 22).
+Specs and proposals live in `openspec/`. See `scripts/pi-mem-rollout.mjs`, `scripts/pi-mem-scratch.sh`, and the root `*.mjs` files for rollout and migration helpers.
 
-## Coding Style & Naming Conventions
-- Write strict TypeScript (`ES2022`/`ESNext`) using tabs, double quotes, and semicolons (`.mjs` scripts use 2 spaces and single quotes).
-- Use `kebab-case` filenames, `camelCase` functions/variables, and `PascalCase` types/classes.
-- Use `node:` prefixes for built-ins and `.js` extensions on relative imports in runtime modules (e.g., `import { loadConfig } from "./config.js";`).
-- No formatter or linter is configured; match surrounding file style.
+## Run and test
 
-## Testing Guidelines
-- Place tests in `tests/` so they stay out of published tarballs (`package.json` `files` only ships `src/**/*.ts`).
-- Isolate LanceDB writes in `os.tmpdir()` or mock modules with `bun:test`; never mutate `~/.pi-mem/`. No coverage threshold is enforced.
+Pi loads the TypeScript entry point directly. The repo has no npm scripts.
 
-## Commit & Pull Request Guidelines
-- Follow Conventional Commits from Git history (`feat:`, `fix:`, `build:`, `chore(scope):`) with short, imperative subjects.
-- In PRs, summarize changes, list verification commands run, and update `README.md` or `openspec/` for user-facing changes. Never commit secrets or local config (`~/.pi-mem/`), and preserve `<private>` tag stripping.
+| Command | Use |
+|---------|-----|
+| `pi -e ./src/index.ts` | Try the local extension. |
+| `pi -e npm:pi-mem` | Try the published package. |
+| `node --experimental-strip-types tests/project.test.ts` | Test project slug normalization. |
+| `bun test tests/test-agent-end-lifecycle.test.ts` | Run the lifecycle and checkpoint tests. |
+| `bun tests/test-checkpoint-summarization.ts` | Run the LanceDB checkpoint summarization script. |
+
+`tsconfig.json` sets `strict: true`, `rootDir: "src"`, and `outDir: "dist"`. CI neither builds nor tests the package. When a push to `main` changes the version in `package.json`, `.github/workflows/release.yml` publishes to npm with Node 22.
+
+## Style
+
+- Write strict TypeScript (`ES2022`/`ESNext`) with tabs, double quotes, and semicolons. In `.mjs` scripts, use two spaces and single quotes.
+- Use `kebab-case` for filenames, `camelCase` for functions and variables, and `PascalCase` for types and classes.
+- Prefix built-in imports with `node:`. In runtime modules, end relative imports with `.js`, as in `import { loadConfig } from "./config.js";`.
+- Match the surrounding code. The repo has no formatter or linter.
+
+## Tests
+
+Put tests in `tests/` to keep them out of the published package. The `files` field in `package.json` lists only `src/**/*.ts`.
+
+For LanceDB tests, write to a temporary directory under `os.tmpdir()` or mock the modules with `bun:test`. Never write to `~/.pi-mem/` in tests. There is no minimum coverage requirement.
+
+## Commits and pull requests
+
+Use short, imperative Conventional Commit subjects with prefixes such as `feat:`, `fix:`, `build:`, or `chore(scope):`.
+
+In pull requests, summarize what changed and list the commands you ran to verify it. Document user-facing changes in `README.md` or `openspec/`. Keep secrets and local config out of Git. Preserve `<private>` tag stripping.
